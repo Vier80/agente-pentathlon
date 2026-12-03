@@ -1,18 +1,26 @@
-# Workflow "Agente Pentathlon" - versione 1 (02/12/2026, scheda 67)
-# Va messo nel repo vier80/agente-pentathlon (PUBBLICO) con il nome
+# Workflow "Agente Pentathlon" - versione 2 (03/12/2026, scheda 67)
+# Va nel repo vier80/agente-pentathlon (PUBBLICO) con il nome
 #   .github/workflows/pentathlon.yml
-# (su GitHub: "Add file -> Create new file" e si scrive il nome con le barre: crea da solo le cartelle).
+# (su GitHub: "Add file -> Create new file" e si scrive il nome con le barre: crea da solo le cartelle;
+#  per cambiarlo dopo: si apre il file e si usa la matita ✏️).
 #
-# Versione 1 = SOLO PROVA: legge il sito UIPM e produce rapporto e CSV negli "Artifacts".
-# Non scrive in Notion e non ha bisogno di Secrets. La scrittura arriva con la versione 2.
+# Storia: v1 (02/12) solo prova, senza Secrets.
+#         v2 (03/12) NOVITÀ: input dry_run (scrittura in Notion) e Secrets NOTION_TOKEN e NOTION_DATABASE_ID.
 #
 # Come si lancia: Actions -> Agente Pentathlon -> Run workflow.
+#   dry_run = true  -> prova: legge sito e Notion, NON scrive, produce rapporto e CSV negli Artifacts
+#   dry_run = false -> lancio vero: scrive in Notion solo le righe nuove
 # Nei campi si scrive SOLO il valore (es. cairo), non "solo_gara = cairo".
 name: Agente Pentathlon
 
 on:
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: "Solo prova (non scrive su Notion)?"
+        type: choice
+        options: ["true", "false"]
+        default: "true"
       solo_gara:
         description: "Facoltativo: solo le gare il cui indirizzo o nome contiene questo testo (es. world-cup-final)"
         default: ""
@@ -20,7 +28,7 @@ on:
         description: "Prima data da leggere (AAAA-MM-GG)"
         default: "2025-01-01"
       id_da_profilo:
-        description: "Apre il profilo degli atleti senza codice UIPM nell'XML (10 secondi a profilo)?"
+        description: "Apre il profilo degli atleti nuovi senza codice UIPM (10 secondi a profilo)?"
         type: choice
         options: ["true", "false"]
         default: "true"
@@ -30,7 +38,7 @@ on:
         options: ["true", "false"]
         default: "false"
 
-# Un lancio alla volta.
+# Un lancio alla volta: due lanci insieme potrebbero scrivere doppioni in Notion.
 concurrency:
   group: agente-pentathlon
   cancel-in-progress: false
@@ -38,7 +46,7 @@ concurrency:
 jobs:
   agente:
     runs-on: ubuntu-latest
-    timeout-minutes: 120      # prima prova: circa 30 pagine del sito + circa 120 profili, 10 s l'una (25-30 minuti)
+    timeout-minutes: 350      # primo caricamento: circa 3.600 righe (20 minuti) + circa 120 profili (20 minuti)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,8 +54,11 @@ jobs:
           python-version: "3.12"
       - name: Installa il necessario
         run: pip install -r requirements.txt
-      - name: Legge i risultati UIPM (solo prova)
+      - name: Legge i risultati UIPM e scrive su Notion
         env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+          DRY_RUN: ${{ inputs.dry_run || 'true' }}
           SOLO_GARA: ${{ inputs.solo_gara }}
           DATA_INIZIO: ${{ inputs.data_inizio || '2025-01-01' }}
           ID_DA_PROFILO: ${{ inputs.id_da_profilo || 'true' }}
@@ -63,3 +74,4 @@ jobs:
             prova_pentathlon.csv
             pagine/
           if-no-files-found: ignore
+
