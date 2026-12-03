@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Agente Pentathlon risultati (UIPM -> Notion) - versione 0.2 (03/12/2026)
-========================================================================
+Agente Pentathlon risultati (UIPM -> Notion) - versione 0.2.1 (03/12/2026)
+==========================================================================
 
 Progetto LA28 di Gualtiero - scheda 67.
 
@@ -18,6 +18,10 @@ Cosa fa:
 5. scrive un CSV di controllo (una riga per atleta e per fase) e un rapporto;
 6. NOVITÀ 0.2: con DRY_RUN=false scrive in Notion, nel database «🤸 Agente Pentathlon»,
    SOLO le righe nuove (nessuna modifica, nessuna cancellazione: regola 10 del README).
+
+NOVITÀ 0.2.1 (dopo la prova su GitHub del 03/12/2026): il NOC è quello della BANDIERA mostrata
+dal sito in quella gara (neutrali = AIN), non quello dell'XML, che per i neutrali cambia da gara a gara
+(BLR, RUS, ANA, ANB). Nel rapporto c'è l'elenco degli atleti neutrali o con bandiera UIPM.
 
 Decisioni D1-D8 della scheda 67 §7 (accettate da Gualtiero il 03/12/2026):
 una riga per atleta e fase; 6 livelli senior; tutte e tre le fasi; niente staffette
@@ -46,7 +50,7 @@ from datetime import date, datetime
 import requests
 from bs4 import BeautifulSoup
 
-VERSIONE = "0.2"
+VERSIONE = "0.2.1"
 AVVIO = time.time()
 
 # ---------------------------------------------------------------------------
@@ -61,7 +65,7 @@ PAUSA_SITO = 10.0
 PAUSA_PORTALE = 2.0
 
 INTESTAZIONI = {
-    "User-Agent": "LA28-agente-pentathlon/0.2 (progetto personale; github.com/vier80)",
+    "User-Agent": "LA28-agente-pentathlon/0.2.1 (progetto personale; github.com/vier80)",
     "Accept-Language": "en",
 }
 
@@ -424,10 +428,20 @@ def impara_noc(righe):
             iso_imparati[r["iso2"]][c[1]] += 1
 
 
-def noc_di(iso2):
+def noc_di(iso2, noc_xml=""):
+    """NOVITÀ 0.2.1 · NOC come lo MOSTRA IL SITO in quella gara (bandiera della tabella), senza
+    conversioni: è la regola di taekwondo, scherma e squash (scheda 61, anomalia A6).
+    Per i neutrali l'XML dà codici diversi da gara a gara (BLR, RUS, ANA, ANB, AIN), mentre la
+    bandiera della pagina è sempre «Individual Neutral Athlete» -> AIN. L'ELO riunirà lo stesso
+    atleta con l'ID UIPM.
+    Solo se la bandiera non è nella tabella ISO2_NOC si usa il NOC dell'XML, poi quello imparato."""
+    if iso2 in ISO2_NOC:
+        return ISO2_NOC[iso2]
+    if noc_xml:
+        return noc_xml
     if iso2 in iso_imparati:
         return max(iso_imparati[iso2], key=iso_imparati[iso2].get)
-    return ISO2_NOC.get(iso2, "")
+    return ""
 
 
 profili_letti = {}
@@ -686,7 +700,8 @@ def main():
     for r in tutte:
         c = codici.get(normalizza_nome(r["nome"]))
         r["id_uipm"] = c[0] if c else profili_letti.get(r["profilo"], "")
-        r["noc"] = c[1] if c else noc_di(r["iso2"])
+        r["noc_xml"] = c[1] if c else ""
+        r["noc"] = noc_di(r["iso2"], r["noc_xml"])   # NOVITÀ 0.2.1: prima vince la bandiera del sito
     mancanti = sorted({r["profilo"] for r in nuove if not r["id_uipm"] and r["profilo"]})
     print(f"Righe nuove: {len(nuove)} · atleti nuovi senza codice UIPM: {len(mancanti)}")
     if ID_DA_PROFILO:
@@ -752,7 +767,7 @@ def main():
     L.append(f"Codice UIPM presente: {len(tutte) - len(senza_id)} · mancante: {len(senza_id)} "
              f"(profili aperti in questo lancio: {profili_aperti})")
     L.append(f"Bandiere senza NOC: {senza_noc or 'nessuna'}")
-    L.append(f"Bandiere con NOC diverso dalla tabella (dall'XML): {conflitti or 'nessuna'}")
+    L.append(f"Bandiere con NOC diverso nell'XML (si scrive quello della bandiera): {conflitti or 'nessuna'}")
     L.append(f"Posizioni non numeriche: {pos_strane or 'nessuna'}")
     L.append(f"Richieste: sito {conta['richieste_sito']} · portale {conta['richieste_portale']} · "
              f"pagine tagliate {conta['tagliate']} · errori {conta['errori']}")
@@ -776,6 +791,15 @@ def main():
     L.append("RIGHE SENZA LINK AL PROFILO (ID univoco costruito con il nome)")
     L.extend(f"  {r['gara']['torneo']} · {r['genere']} {r['fase']} {r['gruppo']} · {r['nome']}"
              for r in tutte if not r["profilo"])
+    L.append("")
+    # NOVITÀ 0.2.1: atleti con bandiera neutrale (AIN) o UIPM, con il NOC che dà l'XML
+    neutrali = {}
+    for r in tutte:
+        if r["iso2"] in ("xa", "ui"):
+            k = (r["nome"], r["noc"])
+            neutrali.setdefault(k, set()).add(r["noc_xml"] or "-")
+    L.append(f"ATLETI NEUTRALI O CON BANDIERA UIPM: {len(neutrali)} (NOC scritto · NOC nell'XML)")
+    L.extend(f"  {nome} · {noc} · XML {', '.join(sorted(x))}" for (nome, noc), x in sorted(neutrali.items()))
     L.append("")
     L.append("ITALIANI NEI PRIMI 8 DELLE FINALI")
     L.extend(f"  {r['gara']['torneo']} · {r['genere']} · {r['pos']}° {r['nome']} ({r['totale']} punti)"
