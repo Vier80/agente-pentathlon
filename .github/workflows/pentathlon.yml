@@ -1,0 +1,65 @@
+# Workflow "Agente Pentathlon" - versione 1 (02/12/2026, scheda 67)
+# Va messo nel repo vier80/agente-pentathlon (PUBBLICO) con il nome
+#   .github/workflows/pentathlon.yml
+# (su GitHub: "Add file -> Create new file" e si scrive il nome con le barre: crea da solo le cartelle).
+#
+# Versione 1 = SOLO PROVA: legge il sito UIPM e produce rapporto e CSV negli "Artifacts".
+# Non scrive in Notion e non ha bisogno di Secrets. La scrittura arriva con la versione 2.
+#
+# Come si lancia: Actions -> Agente Pentathlon -> Run workflow.
+# Nei campi si scrive SOLO il valore (es. cairo), non "solo_gara = cairo".
+name: Agente Pentathlon
+
+on:
+  workflow_dispatch:
+    inputs:
+      solo_gara:
+        description: "Facoltativo: solo le gare il cui indirizzo o nome contiene questo testo (es. world-cup-final)"
+        default: ""
+      data_inizio:
+        description: "Prima data da leggere (AAAA-MM-GG)"
+        default: "2025-01-01"
+      id_da_profilo:
+        description: "Apre il profilo degli atleti senza codice UIPM nell'XML (10 secondi a profilo)?"
+        type: choice
+        options: ["true", "false"]
+        default: "true"
+      salva_pagine:
+        description: "Diagnosi: salva le pagine scaricate negli Artifacts?"
+        type: choice
+        options: ["true", "false"]
+        default: "false"
+
+# Un lancio alla volta.
+concurrency:
+  group: agente-pentathlon
+  cancel-in-progress: false
+
+jobs:
+  agente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120      # prima prova: circa 30 pagine del sito + circa 120 profili, 10 s l'una (25-30 minuti)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installa il necessario
+        run: pip install -r requirements.txt
+      - name: Legge i risultati UIPM (solo prova)
+        env:
+          SOLO_GARA: ${{ inputs.solo_gara }}
+          DATA_INIZIO: ${{ inputs.data_inizio || '2025-01-01' }}
+          ID_DA_PROFILO: ${{ inputs.id_da_profilo || 'true' }}
+          SALVA_PAGINE: ${{ inputs.salva_pagine || 'false' }}
+        run: python -u scrape_pentathlon.py
+      - name: Conserva rapporto, CSV e pagine salvate (scaricabili da "Artifacts")
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapporto-pentathlon
+          path: |
+            rapporto_pentathlon.txt
+            prova_pentathlon.csv
+            pagine/
+          if-no-files-found: ignore
